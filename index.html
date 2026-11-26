@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart EV Charging Station — 1-Slot IoT Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        darkBg: '#0b0f19',
+                        sidebarBg: '#0f1626',
+                        cardBg: '#131b2e',
+                        cardBorder: '#1f293d',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .glow-blue { box-shadow: 0 0 20px rgba(56, 189, 248, 0.25); }
+        .glow-green { box-shadow: 0 0 18px rgba(16, 185, 129, 0.55); }
+        .glow-red { box-shadow: 0 0 18px rgba(239, 68, 68, 0.65); }
+        .glow-amber { box-shadow: 0 0 18px rgba(245, 158, 11, 0.25); }
+
+        @keyframes pageSlide {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .page-view { animation: pageSlide 0.2s ease-out; }
+    </style>
+</head>
+<body class="bg-darkBg text-slate-100 font-sans min-h-screen flex flex-col lg:flex-row">
+
+    <!-- LEFT SIDEBAR NAVIGATION -->
+    <aside class="w-full lg:w-72 bg-sidebarBg border-b lg:border-b-0 lg:border-r border-cardBorder flex flex-col justify-between shrink-0 lg:sticky lg:top-0 lg:h-screen z-40">
+        <div>
+            <div class="p-5 border-b border-cardBorder flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/30">
+                    <i class="fa-solid fa-bolt text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-extrabold text-white leading-tight">Smart EV Station</h1>
+                    <span class="text-[11px] font-medium text-cyan-400">Flask + Arduino (COM7)</span>
+                </div>
+            </div>
+
+            <nav class="p-3 lg:p-4 flex lg:flex-col gap-1.5 overflow-x-auto">
+                <span class="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">Dashboard Pages</span>
+
+                <a href="#bays" id="nav-link-bays" onclick="navigateTo('bays', event)" class="nav-link flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                    <span class="flex items-center gap-3">
+                        <i class="fa-solid fa-square-parking w-4 text-center"></i>
+                        <span>Charging Slot 1</span>
+                    </span>
+                    <span id="navBayBadge" class="px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold">FREE</span>
+                </a>
+
+                <a href="#telemetry" id="nav-link-telemetry" onclick="navigateTo('telemetry', event)" class="nav-link flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white hover:bg-cardBg/80 border border-transparent shrink-0">
+                    <span class="flex items-center gap-3">
+                        <i class="fa-solid fa-chart-line w-4 text-center"></i>
+                        <span>Energy & Waveform</span>
+                    </span>
+                </a>
+
+                <a href="#faults" id="nav-link-faults" onclick="navigateTo('faults', event)" class="nav-link flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white hover:bg-cardBg/80 border border-transparent shrink-0">
+                    <span class="flex items-center gap-3">
+                        <i class="fa-solid fa-shield-halved w-4 text-center"></i>
+                        <span>Faults & Alerts</span>
+                    </span>
+                    <span id="navFaultBadge" class="hidden px-2 py-0.5 text-[10px] rounded-full bg-rose-500 text-white font-extrabold animate-pulse">0</span>
+                </a>
+
+                <a href="#virtual-board" id="nav-link-virtual-board" onclick="navigateTo('virtual-board', event)" class="nav-link flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white hover:bg-cardBg/80 border border-transparent shrink-0">
+                    <span class="flex items-center gap-3">
+                        <i class="fa-solid fa-microchip w-4 text-center"></i>
+                        <span>Virtual Arduino Board</span>
+                    </span>
+                </a>
+            </nav>
+        </div>
+
+        <!-- Sidebar Live Readout -->
+        <div class="hidden lg:block p-4 border-t border-cardBorder space-y-3">
+            <div class="bg-darkBg/70 rounded-xl p-3.5 border border-cardBorder space-y-2 text-xs">
+                <div class="flex justify-between">
+                    <span class="text-slate-400">INA219 Sensor</span>
+                    <span id="sideInaStatus" class="font-bold text-emerald-400">CONNECTED</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Bus Voltage</span>
+                    <span id="sideVoltage" class="font-bold text-slate-100">0.00 V</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Load Current</span>
+                    <span id="sideCurrent" class="font-bold text-slate-100">0.0 mA</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Energy Used</span>
+                    <span id="sideEnergy" class="font-bold text-purple-400">0.0000 Wh</span>
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-500 text-center">Dept. of CSE, BMSCE &copy; 2026</p>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+        <!-- TOP HEADER -->
+        <header class="bg-cardBg/80 backdrop-blur border-b border-cardBorder sticky top-0 z-30 px-4 lg:px-8 py-3.5">
+            <div class="max-w-[1400px] mx-auto flex flex-wrap justify-between items-center gap-4">
+                <div>
+                    <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                        <span>Station Portal</span>
+                        <i class="fa-solid fa-chevron-right text-[9px]"></i>
+                        <span id="breadcrumbCurrent" class="text-cyan-400 font-semibold">Charging Slot 1</span>
+                    </div>
+                    <h2 id="pageHeaderTitle" class="text-lg font-bold text-white">Single-Bay Occupancy & Hardware Status</h2>
+                </div>
+
+                <!-- Source Mode Switcher (Defaults to Real Arduino via Flask) -->
+                <div class="flex flex-wrap items-center gap-3 text-xs">
+                    <div class="bg-darkBg/90 p-1 rounded-xl border border-cardBorder flex items-center gap-1">
+                        <button id="modeLiveBtn" onclick="setDataSource('live')" class="px-3 py-1.5 rounded-lg font-semibold transition-all bg-cyan-500 text-slate-950 shadow">
+                            <i class="fa-solid fa-usb mr-1"></i> Real Arduino (Flask)
+                        </button>
+                        <button id="modeSimBtn" onclick="setDataSource('sim')" class="px-3 py-1.5 rounded-lg font-semibold transition-all text-slate-400 hover:text-white">
+                            <i class="fa-solid fa-microchip mr-1"></i> Virtual Arduino
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-darkBg/70 border border-cardBorder">
+                        <span id="connIndicator" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span id="connStatusText" class="font-medium text-slate-300">Connecting to Flask...</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE VIEWS -->
+        <main class="flex-1 p-4 lg:p-8 max-w-[1400px] w-full mx-auto">
+
+            <!-- ===================================================== -->
+            <!-- PAGE 1: SINGLE CHARGING SLOT (#bays)                  -->
+            <!-- ===================================================== -->
+            <div id="page-bays" class="page-view space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Main Slot Card -->
+                    <div id="cardSlot1" class="lg:col-span-2 bg-cardBg border border-cardBorder rounded-2xl p-6 transition-all duration-300">
+                        <div class="flex justify-between items-start mb-4">
+                            <div>
+                                <span class="text-xs font-bold text-slate-400 tracking-wider uppercase">Station Bay 01 • IR Pin D2</span>
+                                <h3 class="text-2xl font-black text-white">EV Charging Slot 1</h3>
+                            </div>
+                            <span id="badgeSlot1" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">AVAILABLE</span>
+                        </div>
+
+                        <div class="my-6 py-12 bg-darkBg/60 rounded-xl border border-cardBorder flex flex-col items-center justify-center">
+                            <div id="iconSlot1" class="text-6xl text-slate-600 transition-all duration-300">
+                                <i class="fa-solid fa-square-parking"></i>
+                            </div>
+                            <p id="labelSlot1" class="text-sm font-semibold mt-3 text-slate-400">Slot Clear — Ready for Vehicle</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-3 border-t border-cardBorder/60">
+                            <div class="bg-darkBg/50 p-3 rounded-xl">
+                                <span class="text-slate-400 block text-[10px]">IR Sensor (D2)</span>
+                                <span id="irSlot1" class="font-bold text-slate-200">HIGH (Clear)</span>
+                            </div>
+                            <div class="bg-darkBg/50 p-3 rounded-xl">
+                                <span class="text-slate-400 block text-[10px]">Red LED (D10)</span>
+                                <span id="redLedText" class="font-bold text-slate-400">OFF</span>
+                            </div>
+                            <div class="bg-darkBg/50 p-3 rounded-xl">
+                                <span class="text-slate-400 block text-[10px]">Green LED (D9)</span>
+                                <span id="greenLedText" class="font-bold text-emerald-400">ON</span>
+                            </div>
+                            <div class="bg-darkBg/50 p-3 rounded-xl">
+                                <span class="text-slate-400 block text-[10px]">Active Power</span>
+                                <span id="bayPagePower" class="font-bold text-cyan-400">0.000 W</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Hardware Pin Mirror -->
+                    <div class="bg-cardBg border border-cardBorder rounded-2xl p-6 flex flex-col justify-between space-y-5">
+                        <div>
+                            <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-lightbulb text-amber-400"></i> Hardware Pin Mirror
+                            </h4>
+                            <p class="text-xs text-slate-400 mt-1">Reflects live output states on Arduino pins D9, D10, and I2C bus.</p>
+
+                            <div class="mt-5 space-y-3">
+                                <div class="p-3.5 rounded-xl bg-darkBg/60 border border-cardBorder flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <span id="mirrorGreenDot" class="w-4 h-4 rounded-full bg-emerald-500 glow-green"></span>
+                                        <div>
+                                            <div class="text-xs font-bold text-slate-200">Green LED (Pin D9)</div>
+                                            <div class="text-[11px] text-slate-400">Slot Available Indicator</div>
+                                        </div>
+                                    </div>
+                                    <span id="mirrorGreenBadge" class="text-xs font-mono font-bold text-emerald-400">HIGH</span>
+                                </div>
+
+                                <div class="p-3.5 rounded-xl bg-darkBg/60 border border-cardBorder flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <span id="mirrorRedDot" class="w-4 h-4 rounded-full bg-slate-700"></span>
+                                        <div>
+                                            <div class="text-xs font-bold text-slate-200">Red LED (Pin D10)</div>
+                                            <div class="text-[11px] text-slate-400">Slot Occupied Indicator</div>
+                                        </div>
+                                    </div>
+                                    <span id="mirrorRedBadge" class="text-xs font-mono font-bold text-slate-500">LOW</span>
+                                </div>
+
+                                <div class="p-3.5 rounded-xl bg-darkBg/60 border border-cardBorder flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <span id="mirrorInaDot" class="w-4 h-4 rounded-full bg-cyan-400 glow-blue"></span>
+                                        <div>
+                                            <div class="text-xs font-bold text-slate-200">INA219 Sensor (0x40)</div>
+                                            <div class="text-[11px] text-slate-400">I2C Pins A4 (SDA) / A5 (SCL)</div>
+                                        </div>
+                                    </div>
+                                    <span id="mirrorInaBadge" class="text-xs font-mono font-bold text-cyan-400">ONLINE</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button onclick="navigateTo('virtual-board')" class="w-full py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold transition-all">
+                            Open Virtual Arduino Board &rarr;
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===================================================== -->
+            <!-- PAGE 2: ENERGY & TELEMETRY (#telemetry)               -->
+            <!-- ===================================================== -->
+            <div id="page-telemetry" class="page-view hidden space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-cardBg border border-cardBorder rounded-2xl p-5 flex items-center justify-between">
+                        <div class="space-y-1">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Bus Voltage</span>
+                            <div id="metricVoltage" class="text-2xl font-black text-slate-100">0.00 <span class="text-sm font-normal text-slate-400">V</span></div>
+                            <span id="voltageStatus" class="inline-block text-[11px] font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Normal Range (12V)</span>
+                        </div>
+                        <div class="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
+                            <i class="fa-solid fa-car-battery text-xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-cardBg border border-cardBorder rounded-2xl p-5 flex items-center justify-between">
+                        <div class="space-y-1">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Load Current</span>
+                            <div id="metricCurrent" class="text-2xl font-black text-slate-100">0.0 <span class="text-sm font-normal text-slate-400">mA</span></div>
+                            <span id="currentStatus" class="inline-block text-[11px] font-medium text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Safe (&lt;1500mA)</span>
+                        </div>
+                        <div class="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+                            <i class="fa-solid fa-bolt-lightning text-xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-cardBg border border-cardBorder rounded-2xl p-5 flex items-center justify-between">
+                        <div class="space-y-1">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Active Power</span>
+                            <div id="metricPower" class="text-2xl font-black text-slate-100">0.000 <span class="text-sm font-normal text-slate-400">W</span></div>
+                            <span id="metricPowerMw" class="inline-block text-[11px] font-medium text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">0.0 mW</span>
+                        </div>
+                        <div class="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+                            <i class="fa-solid fa-plug text-xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-cardBg border border-cardBorder rounded-2xl p-5 flex items-center justify-between">
+                        <div class="space-y-1">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Energy Consumed</span>
+                            <div id="metricEnergy" class="text-2xl font-black text-slate-100">0.0000 <span class="text-sm font-normal text-slate-400">Wh</span></div>
+                            <span class="inline-block text-[11px] font-medium text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">Session Meter</span>
+                        </div>
+                        <div class="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
+                            <i class="fa-solid fa-gauge-high text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-cardBg border border-cardBorder rounded-2xl p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
+                                <i class="fa-solid fa-chart-line text-cyan-400"></i> INA219 Live Voltage & Current Waveform
+                            </h3>
+                            <p class="text-xs text-slate-400">Real-time 500ms telemetry stream</p>
+                        </div>
+                        <div class="flex items-center gap-4 text-xs font-medium bg-darkBg/60 px-3.5 py-2 rounded-xl border border-cardBorder">
+                            <span class="flex items-center gap-1.5 text-cyan-400"><span class="w-3 h-1 bg-cyan-400 rounded"></span> Voltage (0–20V)</span>
+                            <span class="flex items-center gap-1.5 text-amber-400"><span class="w-3 h-1 bg-amber-400 rounded"></span> Current (0–2000mA)</span>
+                        </div>
+                    </div>
+                    <div class="w-full h-80 relative bg-darkBg/70 rounded-xl border border-cardBorder p-3">
+                        <canvas id="telemetryChart" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===================================================== -->
+            <!-- PAGE 3: FAULTS & ALERTS (#faults)                     -->
+            <!-- ===================================================== -->
+            <div id="page-faults" class="page-view hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="space-y-4">
+                        <div id="systemHealthCard" class="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3.5">
+                            <div id="healthIconBox" class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-check-circle text-xl"></i>
+                            </div>
+                            <div>
+                                <h4 id="healthTitle" class="text-sm font-bold text-emerald-400">SYSTEM OPERATING NORMALLY</h4>
+                                <p id="healthDesc" class="text-xs text-slate-300 mt-1">All sensors and electrical parameters are within safe limits.</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-cardBg border border-cardBorder rounded-2xl p-5 space-y-2.5 text-xs">
+                            <h4 class="font-bold uppercase tracking-wider text-slate-400 pb-1">Safety Trip Limits</h4>
+                            <div class="flex justify-between p-2.5 rounded-lg bg-darkBg/50">
+                                <span class="text-slate-400">Overcurrent Trip</span>
+                                <span class="font-bold text-rose-400">&gt; 1500.0 mA</span>
+                            </div>
+                            <div class="flex justify-between p-2.5 rounded-lg bg-darkBg/50">
+                                <span class="text-slate-400">Undervoltage Floor</span>
+                                <span class="font-bold text-amber-400">&lt; 10.50 V</span>
+                            </div>
+                            <div class="flex justify-between p-2.5 rounded-lg bg-darkBg/50">
+                                <span class="text-slate-400">Overvoltage Ceiling</span>
+                                <span class="font-bold text-amber-400">&gt; 13.50 V</span>
+                            </div>
+                            <div class="flex justify-between p-2.5 rounded-lg bg-darkBg/50">
+                                <span class="text-slate-400">INA219 I2C Watchdog</span>
+                                <span class="font-bold text-cyan-400">0x40 Heartbeat</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-2 bg-cardBg border border-cardBorder rounded-2xl p-6 flex flex-col">
+                        <div class="flex items-center justify-between mb-4 pb-3 border-b border-cardBorder">
+                            <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
+                                <i class="fa-solid fa-shield-halved text-rose-500"></i> Fault & Abnormality Event Log
+                            </h3>
+                            <button onclick="clearAlertLogs()" class="px-3 py-1.5 rounded-lg bg-darkBg hover:bg-slate-800 border border-cardBorder text-xs font-semibold text-slate-300">
+                                Clear Log
+                            </button>
+                        </div>
+                        <div id="alertLogContainer" class="flex-1 min-h-[300px] max-h-[420px] overflow-y-auto space-y-2.5 pr-1">
+                            <div class="text-center py-20 text-xs text-slate-500 italic">No active safety faults or anomalies logged.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===================================================== -->
+            <!-- PAGE 4: VIRTUAL ARDUINO BOARD (#virtual-board)        -->
+            <!-- ===================================================== -->
+            <div id="page-virtual-board" class="page-view hidden space-y-6">
+                <div id="simModeBanner" class="flex items-center justify-between gap-3 text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-4 py-3 rounded-2xl">
+                    <span><i class="fa-solid fa-circle-info mr-1.5"></i> You are currently reading live data from <strong>Flask (COM7)</strong>. Switch to Virtual Arduino mode to test manually without hardware.</span>
+                    <button onclick="setDataSource('sim')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 shrink-0">Use Virtual Board</button>
+                </div>
+
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                    <div class="xl:col-span-7 bg-cardBg border border-cardBorder rounded-2xl p-6 space-y-5">
+                        <div class="flex items-center justify-between border-b border-cardBorder pb-3">
+                            <div>
+                                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-microchip text-cyan-400"></i> Interactive Arduino Uno R3 + Breadboard
+                                </h3>
+                                <p class="text-xs text-slate-400">Click the IR Sensor or adjust the INA219 load sliders</p>
+                            </div>
+                            <span class="text-[11px] font-mono px-2.5 py-1 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">9600 baud</span>
+                        </div>
+
+                        <div class="bg-[#09131f] border border-slate-800 rounded-2xl p-5 space-y-5">
+                            <div class="bg-[#0e4d64] border-2 border-[#1b7a9c] rounded-xl p-4 shadow-lg relative">
+                                <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                                    <div class="flex items-center gap-2">
+                                        <span class="px-2 py-0.5 bg-white text-[#0e4d64] font-black text-xs rounded">ARDUINO</span>
+                                        <span class="font-bold text-sm text-white tracking-wide">UNO R3 (Virtual MCU)</span>
+                                    </div>
+                                    <div class="flex items-center gap-3 text-[11px] font-mono">
+                                        <span class="flex items-center gap-1.5 text-emerald-300">
+                                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> ON
+                                        </span>
+                                        <span class="flex items-center gap-1.5 text-amber-300">
+                                            <span id="virtualTxLed" class="w-2 h-2 rounded-full bg-amber-400"></span> TX
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
+                                    <div class="bg-slate-950/80 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 flex justify-between">
+                                        <span class="text-slate-400">D2 (IR)</span>
+                                        <span id="vPinD2" class="text-emerald-400 font-bold">HIGH</span>
+                                    </div>
+                                    <div class="bg-slate-950/80 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 flex justify-between">
+                                        <span class="text-slate-400">D9 (GRN)</span>
+                                        <span id="vPinD9" class="text-emerald-400 font-bold">HIGH</span>
+                                    </div>
+                                    <div class="bg-slate-950/80 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 flex justify-between">
+                                        <span class="text-slate-400">D10 (RED)</span>
+                                        <span id="vPinD10" class="text-slate-500 font-bold">LOW</span>
+                                    </div>
+                                    <div class="bg-slate-950/80 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 flex justify-between">
+                                        <span class="text-slate-400">A4/A5</span>
+                                        <span id="vPinI2C" class="text-cyan-400 font-bold">0x40 OK</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-xs font-bold text-slate-200">IR Sensor (D2)</span>
+                                        <span id="vIrStateTag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">CLEAR</span>
+                                    </div>
+                                    <button onclick="toggleVirtualCar()" id="vCarBtn" class="w-full py-3 rounded-xl font-bold text-xs transition-all bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow">
+                                        <i class="fa-solid fa-car mr-1.5"></i> Place Car in Slot 1
+                                    </button>
+                                </div>
+
+                                <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                                    <span class="text-xs font-bold text-slate-200">Breadboard LEDs</span>
+                                    <div class="flex items-center justify-around py-2">
+                                        <div class="flex flex-col items-center gap-1.5">
+                                            <div id="vBulbRed" class="w-8 h-8 rounded-full bg-rose-950 border-2 border-rose-800 transition-all"></div>
+                                            <span class="text-[10px] font-mono text-slate-400">RED (D10)</span>
+                                        </div>
+                                        <div class="flex flex-col items-center gap-1.5">
+                                            <div id="vBulbGreen" class="w-8 h-8 rounded-full bg-emerald-400 border-2 border-emerald-200 glow-green transition-all"></div>
+                                            <span class="text-[10px] font-mono text-slate-400">GRN (D9)</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-4 flex flex-col justify-between space-y-3">
+                                    <div class="flex justify-between items-center">
+                                        <span class="text-xs font-bold text-slate-200">INA219 (0x40)</span>
+                                        <span id="vInaTag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">CONNECTED</span>
+                                    </div>
+                                    <button onclick="toggleVirtualIna()" id="vInaBtn" class="w-full py-3 rounded-xl font-bold text-xs transition-all bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600">
+                                        Simulate I2C Disconnect
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-4 space-y-4">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <div class="flex justify-between text-xs mb-1">
+                                            <label class="text-slate-300 font-semibold">DC Supply Voltage (V)</label>
+                                            <span id="sliderVoltLabel" class="font-mono font-bold text-cyan-400">12.00 V</span>
+                                        </div>
+                                        <input id="vVoltSlider" type="range" min="0" max="16" step="0.1" value="12.0" oninput="onVirtualSliderChange()" class="w-full accent-cyan-400 cursor-pointer">
+                                    </div>
+
+                                    <div>
+                                        <div class="flex justify-between text-xs mb-1">
+                                            <label class="text-slate-300 font-semibold">Simulated EV Load (mA)</label>
+                                            <span id="sliderCurrLabel" class="font-mono font-bold text-amber-400">0 mA</span>
+                                        </div>
+                                        <input id="vCurrSlider" type="range" min="0" max="2000" step="10" value="0" oninput="onVirtualSliderChange()" class="w-full accent-amber-400 cursor-pointer">
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+                                    <button onclick="applyVirtualPreset('normal')" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-semibold">
+                                        Normal Charge (12V / 480mA)
+                                    </button>
+                                    <button onclick="applyVirtualPreset('overcurrent')" class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold">
+                                        Overcurrent (1850mA)
+                                    </button>
+                                    <button onclick="applyVirtualPreset('undervoltage')" class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold">
+                                        Undervoltage (9.6V)
+                                    </button>
+                                    <button onclick="applyVirtualPreset('reset')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold ml-auto">
+                                        Reset Board
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="xl:col-span-5 bg-cardBg border border-cardBorder rounded-2xl p-6 flex flex-col justify-between">
+                        <div class="flex items-center justify-between border-b border-cardBorder pb-3 mb-3">
+                            <div>
+                                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                    <i class="fa-solid fa-terminal text-emerald-400"></i> Live Serial JSON Stream
+                                </h3>
+                                <p class="text-xs text-slate-400">Payload format from Flask &rarr; Browser</p>
+                            </div>
+                            <span class="text-[11px] font-mono text-slate-400">500ms</span>
+                        </div>
+
+                        <div id="virtualSerialConsole" class="flex-1 min-h-[340px] max-h-[420px] overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl p-3.5 font-mono text-[11px] text-emerald-400 space-y-1.5">
+                            <div class="text-slate-500">// Polling http://127.0.0.1:5000/api/data ...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        const FLASK_API_URL = 'http://127.0.0.1:5000/api/data';
+
+        // ==========================================
+        // MULTI-PAGE ROUTER
+        // ==========================================
+        const PAGE_META = {
+            bays: { breadcrumb: 'Charging Slot 1', title: 'Single-Bay Occupancy & Hardware Status' },
+            telemetry: { breadcrumb: 'Energy & Waveform', title: 'INA219 Electrical Parameters & Live Graph' },
+            faults: { breadcrumb: 'Faults & Alerts', title: 'Safety Diagnostics & Abnormality Log' },
+            'virtual-board': { breadcrumb: 'Virtual Arduino Board', title: 'Online Arduino Uno & INA219 Simulator' }
+        };
+
+        let activePage = 'bays';
+
+        function navigateTo(pageId, event) {
+            if (event) event.preventDefault();
+            if (!PAGE_META[pageId]) pageId = 'bays';
+            activePage = pageId;
+
+            if (window.location.hash !== `#${pageId}`) {
+                history.pushState(null, '', `#${pageId}`);
+            }
+
+            document.querySelectorAll('.page-view').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.className = "nav-link flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-semibold text-slate-400 hover:text-white hover:bg-cardBg/80 border border-transparent shrink-0";
+            });
+
+            document.getElementById(`page-${pageId}`).classList.remove('hidden');
+            const activeLink = document.getElementById(`nav-link-${pageId}`);
+            if (activeLink) {
+                activeLink.className = "nav-link flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0";
+            }
+
+            document.getElementById('breadcrumbCurrent').innerText = PAGE_META[pageId].breadcrumb;
+            document.getElementById('pageHeaderTitle').innerText = PAGE_META[pageId].title;
+
+            if (pageId === 'telemetry') {
+                setTimeout(() => { resizeCanvas(); drawChart(); }, 20);
+            }
+        }
+
+        window.addEventListener('popstate', () => {
+            navigateTo(window.location.hash.replace('#', '') || 'bays');
+        });
+
+        // ==========================================
+        // TELEMETRY & POLLING STATE
+        // ==========================================
+        let dataSourceMode = 'live'; // Default to Flask /api/data
+        let pollInterval = null;
+        let simInterval = null;
+        let faultHistory = [];
+
+        let virtualState = {
+            occupied: false,
+            inaConnected: true,
+            baseVoltage: 12.0,
+            baseCurrent: 0
+        };
+
+        let telemetry = {
+            occupied: false,
+            ina_available: true,
+            voltage_V: 0.0,
+            current_mA: 0.0,
+            power_W: 0.0,
+            energy_Wh: 0.0,
+            faults: []
+        };
+
+        let previousPower = 0.0;
+        let chartData = { voltage: [], current: [] };
+        const MAX_CHART_POINTS = 30;
+
+        const OVER_CURRENT_LIMIT_MA = 1500.0;
+        const VOLTAGE_MIN_V = 10.5;
+        const VOLTAGE_MAX_V = 13.5;
+
+        window.onload = function() {
+            initChart();
+            navigateTo(window.location.hash.replace('#', '') || 'bays');
+            startFlaskPolling();
+        };
+
+        function setDataSource(mode) {
+            dataSourceMode = mode;
+            const simBtn = document.getElementById('modeSimBtn');
+            const liveBtn = document.getElementById('modeLiveBtn');
+            const statusIndicator = document.getElementById('connIndicator');
+            const statusText = document.getElementById('connStatusText');
+            const simBanner = document.getElementById('simModeBanner');
+
+            if (mode === 'live') {
+                liveBtn.className = "px-3 py-1.5 rounded-lg font-semibold transition-all bg-cyan-500 text-slate-950 shadow";
+                simBtn.className = "px-3 py-1.5 rounded-lg font-semibold transition-all text-slate-400 hover:text-white";
+                statusIndicator.className = "w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse";
+                statusText.innerText = "Connecting to Flask...";
+                simBanner.classList.remove('hidden');
+                simBanner.classList.add('flex');
+
+                if (simInterval) { clearInterval(simInterval); simInterval = null; }
+                startFlaskPolling();
+            } else {
+                simBtn.className = "px-3 py-1.5 rounded-lg font-semibold transition-all bg-cyan-500 text-slate-950 shadow";
+                liveBtn.className = "px-3 py-1.5 rounded-lg font-semibold transition-all text-slate-400 hover:text-white";
+                statusIndicator.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse";
+                statusText.innerText = "Virtual Board Active";
+                simBanner.classList.add('hidden');
+                simBanner.classList.remove('flex');
+
+                if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+                startVirtualBoardLoop();
+            }
+        }
+
+        // ==========================================
+        // POLL FLASK BACKEND (http://127.0.0.1:5000/api/data)
+        // ==========================================
+        function startFlaskPolling() {
+            if (pollInterval) clearInterval(pollInterval);
+
+            pollInterval = setInterval(async () => {
+                if (dataSourceMode !== 'live') return;
+
+                try {
+                    const response = await fetch(FLASK_API_URL);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const raw = await response.json();
+
+                    const statusIndicator = document.getElementById('connIndicator');
+                    const statusText = document.getElementById('connStatusText');
+
+                    if (raw.connected === false) {
+                        statusIndicator.className = "w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse";
+                        statusText.innerText = "Flask Online — Waiting for COM7";
+                    } else {
+                        statusIndicator.className = "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse";
+                        statusText.innerText = "Arduino Live (Flask COM7)";
+                    }
+
+                    // Normalize Flask keys (occupied, ina_available, voltage, current, power [mW])
+                    const occ = Boolean(raw.occupied);
+                    const inaOk = Boolean(raw.ina_available);
+                    const v = Number(raw.voltage || 0);
+                    const c = Number(raw.current || 0);
+                    const pWatts = Number(raw.power || 0) / 1000.0; // Arduino sends mW
+
+                    if (!occ) {
+                        telemetry.energy_Wh = 0.0;
+                    } else if (c > 50.0) {
+                        telemetry.energy_Wh += (pWatts / 3600.0) * 0.5;
+                    }
+
+                    appendVirtualSerialLine(JSON.stringify(raw));
+                    evaluateAndRender(occ, inaOk, v, c, pWatts, telemetry.energy_Wh);
+
+                } catch (err) {
+                    document.getElementById('connIndicator').className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+                    document.getElementById('connStatusText').innerText = "Flask Offline — Run python app.py";
+                }
+            }, 500);
+        }
+
+        // ==========================================
+        // VIRTUAL ARDUINO BOARD LOOP
+        // ==========================================
+        function toggleVirtualCar() {
+            if (dataSourceMode !== 'sim') return alert('Switch to Virtual Arduino mode in the top bar first.');
+            virtualState.occupied = !virtualState.occupied;
+            if (virtualState.occupied && virtualState.baseCurrent === 0) {
+                virtualState.baseCurrent = 480;
+                document.getElementById('vCurrSlider').value = 480;
+                document.getElementById('sliderCurrLabel').innerText = '480 mA';
+            } else if (!virtualState.occupied) {
+                virtualState.baseCurrent = 0;
+                document.getElementById('vCurrSlider').value = 0;
+                document.getElementById('sliderCurrLabel').innerText = '0 mA';
+            }
+            syncVirtualBoardVisuals();
+        }
+
+        function toggleVirtualIna() {
+            if (dataSourceMode !== 'sim') return alert('Switch to Virtual Arduino mode in the top bar first.');
+            virtualState.inaConnected = !virtualState.inaConnected;
+            syncVirtualBoardVisuals();
+        }
+
+        function onVirtualSliderChange() {
+            if (dataSourceMode !== 'sim') return;
+            virtualState.baseVoltage = parseFloat(document.getElementById('vVoltSlider').value);
+            virtualState.baseCurrent = parseFloat(document.getElementById('vCurrSlider').value);
+            document.getElementById('sliderVoltLabel').innerText = `${virtualState.baseVoltage.toFixed(2)} V`;
+            document.getElementById('sliderCurrLabel').innerText = `${virtualState.baseCurrent.toFixed(0)} mA`;
+        }
+
+        function applyVirtualPreset(preset) {
+            if (dataSourceMode !== 'sim') return alert('Switch to Virtual Arduino mode in the top bar first.');
+            if (preset === 'normal') virtualState = { occupied: true, inaConnected: true, baseVoltage: 12.0, baseCurrent: 480 };
+            else if (preset === 'overcurrent') virtualState = { occupied: true, inaConnected: true, baseVoltage: 11.8, baseCurrent: 1850 };
+            else if (preset === 'undervoltage') virtualState = { occupied: true, inaConnected: true, baseVoltage: 9.6, baseCurrent: 420 };
+            else if (preset === 'reset') virtualState = { occupied: false, inaConnected: true, baseVoltage: 12.0, baseCurrent: 0 };
+
+            document.getElementById('vVoltSlider').value = virtualState.baseVoltage;
+            document.getElementById('vCurrSlider').value = virtualState.baseCurrent;
+            document.getElementById('sliderVoltLabel').innerText = `${virtualState.baseVoltage.toFixed(2)} V`;
+            document.getElementById('sliderCurrLabel').innerText = `${virtualState.baseCurrent.toFixed(0)} mA`;
+            syncVirtualBoardVisuals();
+        }
+
+        function syncVirtualBoardVisuals() {
+            const carBtn = document.getElementById('vCarBtn');
+            const irTag = document.getElementById('vIrStateTag');
+            const bulbRed = document.getElementById('vBulbRed');
+            const bulbGreen = document.getElementById('vBulbGreen');
+            const pinD2 = document.getElementById('vPinD2');
+            const pinD9 = document.getElementById('vPinD9');
+            const pinD10 = document.getElementById('vPinD10');
+
+            if (virtualState.occupied) {
+                carBtn.innerHTML = `<i class="fa-solid fa-car-side mr-1.5"></i> Remove Car from Slot 1`;
+                carBtn.className = "w-full py-3 rounded-xl font-bold text-xs transition-all bg-rose-500 hover:bg-rose-400 text-white shadow";
+                irTag.innerText = "OBJECT (LOW)";
+                irTag.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300";
+                bulbRed.className = "w-8 h-8 rounded-full bg-rose-500 border-2 border-rose-200 glow-red transition-all";
+                bulbGreen.className = "w-8 h-8 rounded-full bg-emerald-950 border-2 border-emerald-900 transition-all";
+                pinD2.innerText = "LOW"; pinD2.className = "text-amber-400 font-bold";
+                pinD9.innerText = "LOW"; pinD9.className = "text-slate-500 font-bold";
+                pinD10.innerText = "HIGH"; pinD10.className = "text-rose-400 font-bold";
+            } else {
+                carBtn.innerHTML = `<i class="fa-solid fa-car mr-1.5"></i> Place Car in Slot 1`;
+                carBtn.className = "w-full py-3 rounded-xl font-bold text-xs transition-all bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow";
+                irTag.innerText = "CLEAR (HIGH)";
+                irTag.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300";
+                bulbRed.className = "w-8 h-8 rounded-full bg-rose-950 border-2 border-rose-800 transition-all";
+                bulbGreen.className = "w-8 h-8 rounded-full bg-emerald-400 border-2 border-emerald-200 glow-green transition-all";
+                pinD2.innerText = "HIGH"; pinD2.className = "text-emerald-400 font-bold";
+                pinD9.innerText = "HIGH"; pinD9.className = "text-emerald-400 font-bold";
+                pinD10.innerText = "LOW"; pinD10.className = "text-slate-500 font-bold";
+            }
+
+            const inaTag = document.getElementById('vInaTag');
+            const inaBtn = document.getElementById('vInaBtn');
+            const pinI2C = document.getElementById('vPinI2C');
+            if (virtualState.inaConnected) {
+                inaTag.innerText = "CONNECTED";
+                inaTag.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300";
+                inaBtn.innerText = "Simulate I2C Disconnect";
+                pinI2C.innerText = "0x40 OK"; pinI2C.className = "text-cyan-400 font-bold";
+            } else {
+                inaTag.innerText = "NOT FOUND";
+                inaTag.className = "text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300";
+                inaBtn.innerText = "Reconnect INA219 (0x40)";
+                pinI2C.innerText = "NO ACK"; pinI2C.className = "text-rose-400 font-bold";
+            }
+        }
+
+        function startVirtualBoardLoop() {
+            if (simInterval) clearInterval(simInterval);
+
+            simInterval = setInterval(() => {
+                if (dataSourceMode !== 'sim') return;
+
+                let v = 0, c = 0, pWatts = 0;
+                if (virtualState.inaConnected) {
+                    v = Math.max(0, virtualState.baseVoltage + (virtualState.baseVoltage > 0 ? (Math.random() * 0.08 - 0.04) : 0));
+                    c = Math.max(0, virtualState.baseCurrent + (virtualState.baseCurrent > 0 ? (Math.random() * 12 - 6) : 0));
+                    pWatts = (v * c) / 1000.0;
+                }
+
+                if (!virtualState.occupied) telemetry.energy_Wh = 0.0;
+                else if (c > 50.0) telemetry.energy_Wh += (pWatts / 3600.0) * 0.5;
+
+                const txLed = document.getElementById('virtualTxLed');
+                if (txLed) txLed.classList.toggle('opacity-20');
+
+                appendVirtualSerialLine(JSON.stringify({
+                    occupied: virtualState.occupied,
+                    ina_available: virtualState.inaConnected,
+                    voltage: parseFloat(v.toFixed(2)),
+                    current: parseFloat(c.toFixed(2)),
+                    power: parseFloat((pWatts * 1000).toFixed(2))
+                }));
+
+                evaluateAndRender(virtualState.occupied, virtualState.inaConnected, v, c, pWatts, telemetry.energy_Wh);
+            }, 500);
+        }
+
+        function appendVirtualSerialLine(text) {
+            const box = document.getElementById('virtualSerialConsole');
+            if (!box) return;
+            const line = document.createElement('div');
+            line.innerText = `> ${text}`;
+            box.appendChild(line);
+            while (box.children.length > 35) box.removeChild(box.firstChild);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // ==========================================
+        // SAFETY EVALUATION & UI RENDERING
+        // ==========================================
+        function evaluateAndRender(occ, inaOk, v, c, pWatts, energyWh) {
+            let faults = [];
+            if (!inaOk) faults.push('INA219 SENSOR DISCONNECTED (I2C 0x40 NOT RESPONDING)');
+            if (c > OVER_CURRENT_LIMIT_MA) faults.push(`EXCESSIVE CURRENT DETECTED (${c.toFixed(1)} mA)`);
+            if (inaOk && v > 0.1) {
+                if (v < VOLTAGE_MIN_V) faults.push(`UNDERVOLTAGE FLUCTUATION (${v.toFixed(2)} V)`);
+                else if (v > VOLTAGE_MAX_V) faults.push(`OVERVOLTAGE FLUCTUATION (${v.toFixed(2)} V)`);
+            }
+            const powerDiff = Math.abs(pWatts - previousPower);
+            if (powerDiff > 3.0 && occ) faults.push(`UNEXPECTED LOAD CHANGE DETECTED (${powerDiff.toFixed(2)} W Δ)`);
+            previousPower = pWatts;
+
+            telemetry = { occupied: occ, ina_available: inaOk, voltage_V: v, current_mA: c, power_W: pWatts, energy_Wh: energyWh, faults };
+
+            document.getElementById('metricVoltage').innerHTML = `${v.toFixed(2)} <span class="text-sm font-normal text-slate-400">V</span>`;
+            document.getElementById('metricCurrent').innerHTML = `${c.toFixed(1)} <span class="text-sm font-normal text-slate-400">mA</span>`;
+            document.getElementById('metricPower').innerHTML = `${pWatts.toFixed(3)} <span class="text-sm font-normal text-slate-400">W</span>`;
+            document.getElementById('metricPowerMw').innerText = `${(pWatts * 1000).toFixed(1)} mW`;
+            document.getElementById('metricEnergy').innerHTML = `${energyWh.toFixed(4)} <span class="text-sm font-normal text-slate-400">Wh</span>`;
+
+            document.getElementById('sideVoltage').innerText = `${v.toFixed(2)} V`;
+            document.getElementById('sideCurrent').innerText = `${c.toFixed(1)} mA`;
+            document.getElementById('sideEnergy').innerText = `${energyWh.toFixed(4)} Wh`;
+            document.getElementById('bayPagePower').innerText = `${pWatts.toFixed(3)} W`;
+
+            const sideIna = document.getElementById('sideInaStatus');
+            const mirrorInaDot = document.getElementById('mirrorInaDot');
+            const mirrorInaBadge = document.getElementById('mirrorInaBadge');
+            if (inaOk) {
+                sideIna.innerText = 'CONNECTED'; sideIna.className = 'font-bold text-emerald-400';
+                mirrorInaDot.className = 'w-4 h-4 rounded-full bg-cyan-400 glow-blue';
+                mirrorInaBadge.innerText = 'ONLINE'; mirrorInaBadge.className = 'text-xs font-mono font-bold text-cyan-400';
+            } else {
+                sideIna.innerText = 'NOT FOUND'; sideIna.className = 'font-bold text-rose-400';
+                mirrorInaDot.className = 'w-4 h-4 rounded-full bg-rose-500 glow-red';
+                mirrorInaBadge.innerText = 'OFFLINE'; mirrorInaBadge.className = 'text-xs font-mono font-bold text-rose-400';
+            }
+
+            const card = document.getElementById('cardSlot1');
+            const badge = document.getElementById('badgeSlot1');
+            const navBadge = document.getElementById('navBayBadge');
+            const icon = document.getElementById('iconSlot1');
+            const label = document.getElementById('labelSlot1');
+            const irText = document.getElementById('irSlot1');
+
+            if (occ) {
+                navBadge.innerText = 'IN USE';
+                navBadge.className = 'px-2 py-0.5 text-[10px] rounded-full bg-cyan-500/20 text-cyan-300 font-extrabold';
+
+                if (c > 50.0) {
+                    card.className = 'lg:col-span-2 bg-cardBg border border-cyan-500/50 rounded-2xl p-6 transition-all duration-300 glow-blue';
+                    badge.className = 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+                    badge.innerHTML = `<i class="fa-solid fa-bolt text-cyan-400 mr-1"></i> CHARGING`;
+                    icon.className = 'text-6xl text-cyan-400';
+                    icon.innerHTML = `<i class="fa-solid fa-car-side"></i>`;
+                    label.className = 'text-sm font-bold mt-3 text-cyan-400';
+                    label.innerText = 'Vehicle Parked & Actively Charging';
+                } else {
+                    card.className = 'lg:col-span-2 bg-cardBg border border-amber-500/50 rounded-2xl p-6 transition-all duration-300 glow-amber';
+                    badge.className = 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                    badge.innerText = 'OCCUPIED';
+                    icon.className = 'text-6xl text-amber-400';
+                    icon.innerHTML = `<i class="fa-solid fa-car-side"></i>`;
+                    label.className = 'text-sm font-bold mt-3 text-amber-400';
+                    label.innerText = 'Vehicle Occupied (Idle / No Current)';
+                }
+
+                irText.innerText = 'LOW (Detected)'; irText.className = 'font-bold text-amber-400';
+                document.getElementById('redLedText').innerText = 'ON'; document.getElementById('redLedText').className = 'font-bold text-rose-400';
+                document.getElementById('greenLedText').innerText = 'OFF'; document.getElementById('greenLedText').className = 'font-bold text-slate-500';
+                document.getElementById('mirrorRedDot').className = 'w-4 h-4 rounded-full bg-rose-500 glow-red';
+                document.getElementById('mirrorRedBadge').innerText = 'HIGH'; document.getElementById('mirrorRedBadge').className = 'text-xs font-mono font-bold text-rose-400';
+                document.getElementById('mirrorGreenDot').className = 'w-4 h-4 rounded-full bg-slate-700';
+                document.getElementById('mirrorGreenBadge').innerText = 'LOW'; document.getElementById('mirrorGreenBadge').className = 'text-xs font-mono font-bold text-slate-500';
+            } else {
+                navBadge.innerText = 'FREE';
+                navBadge.className = 'px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold';
+                card.className = 'lg:col-span-2 bg-cardBg border border-cardBorder rounded-2xl p-6 transition-all duration-300';
+                badge.className = 'px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30';
+                badge.innerText = 'AVAILABLE';
+                icon.className = 'text-6xl text-slate-600';
+                icon.innerHTML = `<i class="fa-solid fa-square-parking"></i>`;
+                label.className = 'text-sm font-semibold mt-3 text-slate-400';
+                label.innerText = 'Slot Clear — Ready for Vehicle';
+
+                irText.innerText = 'HIGH (Clear)'; irText.className = 'font-bold text-slate-200';
+                document.getElementById('redLedText').innerText = 'OFF'; document.getElementById('redLedText').className = 'font-bold text-slate-500';
+                document.getElementById('greenLedText').innerText = 'ON'; document.getElementById('greenLedText').className = 'font-bold text-emerald-400';
+                document.getElementById('mirrorRedDot').className = 'w-4 h-4 rounded-full bg-slate-700';
+                document.getElementById('mirrorRedBadge').innerText = 'LOW'; document.getElementById('mirrorRedBadge').className = 'text-xs font-mono font-bold text-slate-500';
+                document.getElementById('mirrorGreenDot').className = 'w-4 h-4 rounded-full bg-emerald-500 glow-green';
+                document.getElementById('mirrorGreenBadge').innerText = 'HIGH'; document.getElementById('mirrorGreenBadge').className = 'text-xs font-mono font-bold text-emerald-400';
+            }
+
+            updateFaultLogs();
+            pushChartData(v, c);
+        }
+
+        function updateFaultLogs() {
+            const healthCard = document.getElementById('systemHealthCard');
+            const healthIconBox = document.getElementById('healthIconBox');
+            const healthTitle = document.getElementById('healthTitle');
+            const healthDesc = document.getElementById('healthDesc');
+            const logContainer = document.getElementById('alertLogContainer');
+            const faultBadge = document.getElementById('navFaultBadge');
+
+            if (telemetry.faults && telemetry.faults.length > 0) {
+                const now = new Date().toLocaleTimeString();
+                telemetry.faults.forEach(f => {
+                    if (faultHistory.length === 0 || faultHistory[0].msg !== f) {
+                        faultHistory.unshift({ time: now, msg: f });
+                        if (faultHistory.length > 30) faultHistory.pop();
+                    }
+                });
+
+                faultBadge.innerText = telemetry.faults.length;
+                faultBadge.classList.remove('hidden');
+
+                healthCard.className = 'p-5 rounded-2xl bg-rose-500/10 border border-rose-500/40 flex items-start gap-3.5 glow-red';
+                healthIconBox.className = 'w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0 mt-0.5';
+                healthIconBox.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-xl"></i>`;
+                healthTitle.className = 'text-sm font-bold text-rose-400';
+                healthTitle.innerText = 'ABNORMAL CONDITION DETECTED';
+                healthDesc.className = 'text-xs text-rose-200 mt-1';
+                healthDesc.innerText = 'Check the event log for sensor or electrical faults.';
+            } else {
+                faultBadge.classList.add('hidden');
+                healthCard.className = 'p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3.5';
+                healthIconBox.className = 'w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5';
+                healthIconBox.innerHTML = `<i class="fa-solid fa-check-circle text-xl"></i>`;
+                healthTitle.className = 'text-sm font-bold text-emerald-400';
+                healthTitle.innerText = 'SYSTEM OPERATING NORMALLY';
+                healthDesc.className = 'text-xs text-slate-300 mt-1';
+                healthDesc.innerText = 'All sensors and electrical parameters are within safe limits.';
+            }
+
+            if (faultHistory.length > 0) {
+                logContainer.innerHTML = faultHistory.map(item => `
+                    <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-xs font-semibold flex items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2.5">
+                            <i class="fa-solid fa-triangle-exclamation text-rose-400 text-sm shrink-0"></i>
+                            <span>${item.msg}</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-rose-300/70 shrink-0">${item.time}</span>
+                    </div>
+                `).join('');
+            } else {
+                logContainer.innerHTML = `<div class="text-center py-20 text-xs text-slate-500 italic">No active safety faults or anomalies logged.</div>`;
+            }
+        }
+
+        function clearAlertLogs() {
+            faultHistory = [];
+            telemetry.faults = [];
+            updateFaultLogs();
+        }
+
+        // ==========================================
+        // WAVEFORM CHART ENGINE
+        // ==========================================
+        let canvas, ctx;
+
+        function initChart() {
+            canvas = document.getElementById('telemetryChart');
+            ctx = canvas.getContext('2d');
+            resizeCanvas();
+            window.addEventListener('resize', () => {
+                if (activePage === 'telemetry') { resizeCanvas(); drawChart(); }
+            });
+        }
+
+        function resizeCanvas() {
+            if (!canvas || !canvas.parentElement) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                canvas.width = rect.width - 24;
+                canvas.height = rect.height - 24;
+            }
+        }
+
+        function pushChartData(voltage, current) {
+            chartData.voltage.push(voltage);
+            chartData.current.push(current / 50.0);
+            if (chartData.voltage.length > MAX_CHART_POINTS) {
+                chartData.voltage.shift();
+                chartData.current.shift();
+            }
+            if (activePage === 'telemetry') drawChart();
+        }
+
+        function drawChart() {
+            if (!ctx || !canvas || canvas.width === 0) return;
+            const width = canvas.width;
+            const height = canvas.height;
+            ctx.clearRect(0, 0, width, height);
+
+            ctx.strokeStyle = '#1e293b';
+            ctx.fillStyle = '#64748b';
+            ctx.font = '10px Inter, sans-serif';
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i <= 4; i++) {
+                const y = (height / 4) * i;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+                ctx.fillText((20 - (i * 5)) + 'V', 6, y === 0 ? 12 : y - 4);
+                ctx.fillText((2000 - (i * 500)) + 'mA', width - 44, y === 0 ? 12 : y - 4);
+            }
+
+            if (chartData.voltage.length < 2) return;
+            const stepX = width / (MAX_CHART_POINTS - 1);
+
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            chartData.voltage.forEach((val, i) => {
+                const y = height - (Math.min(20, Math.max(0, val)) / 20.0) * height;
+                const x = i * stepX;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            chartData.current.forEach((val, i) => {
+                const y = height - (Math.min(40, Math.max(0, val)) / 40.0) * height;
+                const x = i * stepX;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+        }
+    </script>
+</body>
+</html>
