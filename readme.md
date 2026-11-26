@@ -182,10 +182,10 @@ This is a miniature monitoring prototype. Use a safe, low-voltage simulated load
 ```text
 Smart-EV-Charging-Station/
 │
-├── ev_station.ino     # Arduino Uno R3 firmware
+├── hardware.ino     # Arduino Uno R3 firmware
 ├── app.py             # Flask server and background PySerial listener
 ├── index.html         # Dashboard and Virtual Arduino simulator
-└── README.md          # Project documentation
+└── readme.md          # Project documentation
 ```
 
 ### File responsibilities
