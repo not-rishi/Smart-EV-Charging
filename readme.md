@@ -16,6 +16,7 @@
     <img src="https://img.shields.io/badge/Communication-Serial%20%7C%209600%20baud-64748B?style=for-the-badge" alt="Serial communication at 9600 baud" />
     <img src="https://img.shields.io/badge/Run%20Mode-Hardware%20%2B%20Simulator-8B5CF6?style=for-the-badge" alt="Hardware and simulator modes" />
   </p>
+  
 
   <p>
     <a href="#overview">Overview</a> •
@@ -31,6 +32,28 @@
 </div>
 
 ---
+
+<div align="center">
+
+## Team and Guidance
+
+### Project Guide
+
+**Dr. Umadevi V**  
+Professor  
+Department of Computer Science and Engineering  
+B.M.S. College of Engineering
+
+### Team Members
+
+| Name | USN |
+| :---: | :---: |
+| Rishi Kumar Chourasia | `1BF24CS253` |
+| Riya Ann Mathews | `1BF24CS254` |
+| Saanvi Jaiswal | `1BF24CS260` |
+| Sagarmatha Khatri | `1BF24CS261` |
+
+</div>
 
 ## Overview
 
